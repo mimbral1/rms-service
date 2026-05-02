@@ -1,0 +1,127 @@
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model RmsFlow {
+  id                  String   @id @default(uuid())
+  name                String
+  method              String
+  type                String
+
+  requiresApproval    Boolean  @default(false)
+  requiresPicking     Boolean  @default(false)
+  requiresInvoice     Boolean  @default(false)
+  requiresCreditNote  Boolean  @default(false)
+  allowStoreChange    Boolean  @default(true)
+
+  status              String   @default("active")
+
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  createdBy           String?
+  updatedBy           String?
+
+  requests            RmsRequest[]
+
+  @@map("rms_flows")
+}
+
+model RmsRequest {
+  id                String   @id @default(uuid())
+
+  flowId            String
+  flow              RmsFlow  @relation(fields: [flowId], references: [id])
+
+  orderId           String
+  csxCaseId         String?
+  customerId        String?
+  storeId           String?
+  originalStoreId   String?
+
+  status            String
+  reason            String?
+  comment           String?
+
+  creditNoteNumber  String?
+  refundAmount      Decimal? @db.Decimal(18, 2)
+  rmaId             String?
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  createdBy         String?
+  updatedBy         String?
+
+  items             RmsRequestItem[]
+  history           RmsRequestHistory[]
+
+  @@index([orderId])
+  @@index([csxCaseId])
+  @@index([status])
+  @@map("rms_requests")
+}
+
+model RmsRequestItem {
+  id            String   @id @default(uuid())
+
+  requestId     String
+  request       RmsRequest @relation(fields: [requestId], references: [id])
+
+  orderItemId   String
+  sku           String
+  productName   String?
+  quantity      Decimal  @db.Decimal(18, 3)
+
+  reason        String?
+  condition     String?
+  resolution    String?
+
+  createdAt     DateTime @default(now())
+
+  @@index([requestId])
+  @@index([sku])
+  @@map("rms_request_items")
+}
+
+model RmsRequestHistory {
+  id          String   @id @default(uuid())
+
+  requestId   String
+  request     RmsRequest @relation(fields: [requestId], references: [id])
+
+  fromStatus  String?
+  toStatus    String
+  action      String
+  comment     String?
+  userId      String?
+
+  createdAt   DateTime @default(now())
+
+  @@index([requestId])
+  @@map("rms_request_history")
+}
+
+model OutboxEvent {
+  id              String   @id @default(uuid())
+
+  aggregateId     String
+  aggregateType   String
+  topic           String
+  eventName       String
+  payload         String   @db.NVarChar(Max)
+
+  status          String   @default("pending")
+  retryCount      Int      @default(0)
+
+  createdAt       DateTime @default(now())
+  processedAt     DateTime?
+  lastError        String?  @db.NVarChar(Max)
+
+  @@index([status])
+  @@index([topic])
+  @@map("outbox_events")
+}
